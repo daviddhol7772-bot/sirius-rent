@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Сириус.Аренда — бронирование</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f4f7fc;
+            padding: 30px;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+        }
+        h1 {
+            color: #1a2b4a;
+            font-size: 28px;
+            margin-bottom: 10px;
+        }
+        .subtitle {
+            color: #5e6f8d;
+            margin-bottom: 30px;
+        }
+        h2 {
+            color: #1a2b4a;
+            font-size: 20px;
+            margin-top: 30px;
+            margin-bottom: 12px;
+        }
+        .form-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        input, button {
+            padding: 10px 14px;
+            border-radius: 8px;
+            border: 1px solid #d0d9e6;
+            font-size: 14px;
+            transition: all 0.2s ease;
+        }
+        input:focus {
+            border-color: #1a73e8;
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(26,115,232,0.15);
+        }
+        button {
+            background: #1a73e8;
+            color: white;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #1557b0;
+            transform: scale(1.02);
+        }
+        .rooms-list {
+            margin-top: 10px;
+        }
+        .room-card {
+            background: #f8faff;
+            padding: 14px 18px;
+            border-radius: 12px;
+            border-left: 4px solid #1a73e8;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all 0.3s ease;
+            animation: fadeIn 0.4s ease;
+        }
+        .room-card:hover {
+            transform: translateX(6px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        }
+        .room-card .info {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        .room-card .info b {
+            color: #1a2b4a;
+        }
+        .room-card .info span {
+            color: #5e6f8d;
+        }
+        .room-card .id-label {
+            color: #5e6f8d;
+            font-size: 14px;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .empty-message {
+            color: #888;
+            text-align: center;
+            padding: 20px;
+        }
+        @media (max-width: 700px) {
+            .room-card {
+                flex-direction: column;
+                align-items: stretch;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🏢 Сириус.Аренда</h1>
+    <div class="subtitle">Бронирование пространств</div>
+
+    <h2>📋 Доступные комнаты</h2>
+    <div id="roomsList" class="rooms-list"></div>
+
+    <h2>📅 Забронировать</h2>
+    <div class="form-row">
+        <input id="bookingRoomId" placeholder="ID комнаты" style="flex:1;" type="number" min="1" step="1">
+        <input id="bookingUser" placeholder="Ваше имя" style="flex:2;">
+        <input id="bookingStart" type="datetime-local" style="flex:2;">
+        <input id="bookingEnd" type="datetime-local" style="flex:2;">
+        <button onclick="createBooking()">Забронировать</button>
+    </div>
+</div>
+
+<script>
+    const API = "http://127.0.0.1:8000";
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const now = new Date();
+        const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+        const value = local.toISOString().slice(0, 16);
+        document.getElementById('bookingStart').value = value;
+        document.getElementById('bookingEnd').value = value;
+    });
+
+    async function fetchRooms() {
+        try {
+            const res = await fetch(`${API}/rooms`);
+            const data = await res.json();
+            const list = document.getElementById('roomsList');
+            if (data.length === 0) {
+                list.innerHTML = `<div class="empty-message">Нет доступных комнат</div>`;
+                return;
+            }
+            list.innerHTML = data.map(r => `
+                <div class="room-card">
+                    <div class="info">
+                        <b>${r.name}</b>
+                        <span>${r.capacity} мест</span>
+                        ${r.equipment ? `<span>🛠 ${r.equipment}</span>` : ''}
+                    </div>
+                    <div class="id-label">ID: ${r.id}</div>
+                </div>
+            `).join('');
+        } catch (e) {
+            document.getElementById('roomsList').innerHTML = '<div class="empty-message">Ошибка загрузки. Проверьте сервер.</div>';
+        }
+    }
+
+    async function createBooking() {
+        const room_id = parseInt(document.getElementById('bookingRoomId').value);
+        const user_name = document.getElementById('bookingUser').value.trim();
+        const start_time = document.getElementById('bookingStart').value + ':00';
+        const end_time = document.getElementById('bookingEnd').value + ':00';
+
+        if (!room_id || room_id <= 0) {
+            alert('❌ Введите корректный ID комнаты (положительное число).');
+            return;
+        }
+        if (!user_name) {
+            alert('❌ Введите ваше имя.');
+            return;
+        }
+        if (!start_time || !end_time) {
+            alert('❌ Выберите дату и время.');
+            return;
+        }
+
+        try {
+            const res = await fetch(`${API}/bookings`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ room_id, user_name, start_time, end_time })
+            });
+            if (res.ok) {
+                alert('✅ Бронирование создано!');
+            } else {
+                const err = await res.json();
+                alert('❌ Ошибка: ' + (err.detail || 'Неизвестная ошибка'));
+            }
+        } catch (e) {
+            alert('❌ Ошибка сервера. Проверьте соединение.');
+        }
+    }
+
+    fetchRooms();
+</script>
+</body>
+</html>
